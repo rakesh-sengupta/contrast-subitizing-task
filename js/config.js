@@ -1,7 +1,8 @@
 /* =====================================================================
    config.js  -  THE ONLY FILE YOU SHOULD NEED TO EDIT
    ---------------------------------------------------------------------
-   Part A: things you set up before going live (DataPipe, consent, links).
+   Part A: things set up once before going live (Google Drive saving,
+           consent text, links).
    Part B: the experimental design. It is PREREGISTERED. Do not change
            Part B after the preregistration is submitted.
    ===================================================================== */
@@ -9,13 +10,17 @@
 const SETTINGS = {
 
   /* ------------------------------------------------------------------
-     PART A - SET THESE UP (see the how-to guide, Section 5)
+     PART A - SET-UP (done once by the supervisor; see google_apps_script/README.md)
      ------------------------------------------------------------------ */
 
-  // DataPipe experiment ID (from https://pipe.jspsych.org).
-  // Leave as "" while piloting: the data files are then offered as
-  // downloads at the end instead of being sent to OSF.
-  DATAPIPE_ID: "",
+  // Web-app URL of the Google Apps Script that saves the files into the
+  // lab's Google Drive folder (see google_apps_script/README.md).
+  // Leave "" to run in local mode: the files are then offered as
+  // downloads at the end instead of being sent anywhere.
+  GOOGLE_SCRIPT_URL: "",
+
+  // Must match STUDY_KEY in google_apps_script/Code.gs.
+  STUDY_KEY: "contrast-subitizing",
 
   // Where to send participants when they finish (e.g. the Prolific
   // completion link). Leave "" to show a thank-you message instead.

@@ -12,7 +12,6 @@ These files are the unmodified browser builds of the following npm packages:
 | plugin-virtual-chinrest.js | @jspsych/plugin-virtual-chinrest | 3.1.0 | MIT |
 | plugin-instructions.js | @jspsych/plugin-instructions | 2.1.0 | MIT |
 | plugin-call-function.js | @jspsych/plugin-call-function | 2.1.0 | MIT |
-| plugin-pipe.js | @jspsych-contrib/plugin-pipe | 0.6.0 | MIT |
 
 jsPsych: https://www.jspsych.org — Copyright (c) Joshua R. de Leeuw and
 contributors. Cite: de Leeuw, J. R. (2015). jsPsych: A JavaScript library

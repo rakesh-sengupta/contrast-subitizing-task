@@ -4,8 +4,11 @@
 
    URL options (add after the address, e.g. .../?short=1&skipchinrest=1):
      PROLIFIC_PID=... or pid=...  participant code (otherwise random)
-     short=1          quick test version (26 trials). NOT for real data.
-     skipchinrest=1   skip the card/blind-spot measurement (testing only)
+     pilot=1          full session, files saved as _pilot_... (kept apart)
+     short=1          quick test version (26 trials), files saved as _test_...
+     skipchinrest=1   skip the card/blind-spot measurement (files: _test_...)
+   Real-data files have no prefix; files starting with "_" are ignored by
+   the analysis (clean_and_summarise.py).
    ===================================================================== */
 
 (function () {
@@ -15,6 +18,9 @@
   const MODE = params.get("short") === "1" ? "short" : "full";
   const SKIP_CHINREST = params.get("skipchinrest") === "1";
   const AUTOTEST = params.get("autotest") === "1";
+  const PILOT = params.get("pilot") === "1";
+  const IS_TEST = MODE === "short" || SKIP_CHINREST || AUTOTEST;
+  const TAG = IS_TEST ? "test" : (PILOT ? "pilot" : "");   // "" = real data
 
   // ---------- participant code and random seed
   const cleanId = (s) => (s || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
@@ -34,6 +40,7 @@
     participant_id: PID,
     task_version: S.TASK_VERSION,
     mode: MODE,
+    file_tag: TAG || "real",
     seed: SEED,
     start_time: new Date().toISOString(),
     end_time: "",
@@ -82,11 +89,40 @@
   const sessionCsv = () => toCsv([session], Object.keys(session));
   const rawJson = () => jsPsych.data.get().json();
 
+  // Real data:  CODE.csv, _session_CODE.csv, _raw_CODE.json
+  // Pilot/test: _pilot_CODE.csv, _pilot_session_CODE.csv, ... (_test_ likewise)
+  const pre = TAG ? `_${TAG}_` : "";
   const FILES = () => [
-    { name: `${PID}.csv`, text: trialsCsv(), type: "text/csv" },
-    { name: `_session_${PID}.csv`, text: sessionCsv(), type: "text/csv" },
-    { name: `_raw_${PID}.json`, text: rawJson(), type: "application/json" },
+    { name: `${pre}${PID}.csv`, text: trialsCsv(), type: "text/csv", essential: true },
+    { name: `${pre || "_"}session_${PID}.csv`, text: sessionCsv(), type: "text/csv", essential: true },
+    { name: `${pre || "_"}raw_${PID}.json`, text: rawJson(), type: "application/json", essential: false },
   ];
+
+  // ---------- sending a file to the Google Drive receiver (Apps Script)
+  const postFile = async (f) => {
+    const body = JSON.stringify({ study: S.STUDY_KEY, filename: f.name, content: f.text });
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      try {
+        // text/plain keeps this a "simple" request (no CORS pre-flight)
+        const res = await fetch(S.GOOGLE_SCRIPT_URL, {
+          method: "POST", body, signal: ctrl.signal, redirect: "follow",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+        });
+        clearTimeout(timer);
+        const reply = await res.json();
+        if (reply && reply.ok) return true;
+        console.warn("Receiver refused " + f.name + ": " + (reply && reply.message));
+      } catch (err) {
+        clearTimeout(timer);
+        console.warn("Upload attempt " + attempt + " for " + f.name + " failed: " + err);
+      }
+      await new Promise(r => setTimeout(r, 1500 * attempt));
+    }
+    return false;
+  };
+  let SAVE_OK = null;
 
   // ---------- jsPsych
   const jsPsych = initJsPsych({
@@ -362,29 +398,36 @@
     data: { page: "download" },
   });
 
-  if (S.DATAPIPE_ID) {
-    T.push({ type: jsPsychPipe, action: "save", experiment_id: S.DATAPIPE_ID,
-             filename: `${PID}.csv`, data_string: () => trialsCsv(),
-             data: { page: "save_trials" } });
-    T.push({ type: jsPsychPipe, action: "save", experiment_id: S.DATAPIPE_ID,
-             filename: `_session_${PID}.csv`, data_string: () => sessionCsv(),
-             data: { page: "save_session" } });
-    T.push({ type: jsPsychPipe, action: "save", experiment_id: S.DATAPIPE_ID,
-             filename: `_raw_${PID}.json`, data_string: () => rawJson(),
-             data: { page: "save_raw" } });
+  if (S.GOOGLE_SCRIPT_URL) {
+    T.push({
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `<div class="page"><h2>Saving your answers&hellip;</h2>
+        <p>Please wait and do not close this window. This takes a few seconds.</p></div>`,
+      choices: [],
+      data: { page: "saving" },
+      on_load: () => {
+        const files = FILES();
+        Promise.all(files.map(f => postFile(f).then(ok => ({ f, ok }))))
+          .then(results => {
+            SAVE_OK = results.filter(r => r.f.essential).every(r => r.ok);
+            jsPsych.finishTrial({
+              page: "saving", save_ok: SAVE_OK,
+              save_results: results.map(r => r.f.name + ":" + (r.ok ? "ok" : "FAILED")).join(" "),
+            });
+          });
+      },
+    });
     T.push({
       timeline: [downloadPage(`<h2>Saving did not work</h2>
-        <p>Sorry, your data could not be sent automatically. Please download
+        <p>Sorry, your answers could not be sent automatically. Please download
         the files below and e-mail them to
         <a href="mailto:${S.CONTACT_EMAIL}">${S.CONTACT_EMAIL}</a>.</p>`)],
-      conditional_function: () => jsPsych.data.get()
-        .filterCustom(r => r.page === "save_trials" || r.page === "save_session")
-        .values().some(r => r.success === false),
+      conditional_function: () => SAVE_OK === false,
     });
   } else {
-    T.push(downloadPage(`<h2>Pilot mode: data not sent anywhere</h2>
-      <p>No DataPipe ID is set in <code>config.js</code>, so nothing was
-      uploaded. Download the files below to check them.</p>`));
+    T.push(downloadPage(`<h2>Local mode: data not sent anywhere</h2>
+      <p>No <code>GOOGLE_SCRIPT_URL</code> is set in <code>config.js</code>, so
+      nothing was uploaded. Download the files below to check them.</p>`));
   }
 
   // 12. Leave full screen, debrief, finish
@@ -408,6 +451,14 @@
     data: { page: "end" },
   });
 
+  if (PILOT && !IS_TEST) {
+    T.unshift({
+      type: jsPsychHtmlButtonResponse,
+      stimulus: `<div class="page"><div class="placeholder-banner">PILOT SESSION:
+        the data are saved separately and are not part of the study.</div></div>`,
+      choices: ["OK"],
+    });
+  }
   if (MODE === "short") {
     T.unshift({
       type: jsPsychHtmlButtonResponse,
