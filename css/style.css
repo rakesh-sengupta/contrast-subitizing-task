@@ -1,0 +1,23 @@
+/* The whole study stays on the same mid-grey (RGB 128) so the eyes stay
+   adapted to the background the dots are shown on. */
+html, body {
+  background: rgb(128, 128, 128);
+  color: #0d0d0d;
+  font-family: Arial, Helvetica, sans-serif;
+}
+.jspsych-display-element { font-size: 19px; line-height: 1.5; }
+.jspsych-content { max-width: 860px; }
+.page { text-align: left; max-width: 780px; margin: 0 auto; }
+.page h2 { margin-top: 0.2em; }
+.page li { margin-bottom: 0.4em; }
+.page a { color: #001a4d; }
+.form label { margin-right: 1.5em; white-space: nowrap; }
+.form textarea { width: 100%; font-size: 17px; }
+.sketch { width: 100%; max-width: 640px; margin-top: 0.6em; }
+.downloads { list-style: none; padding-left: 0; }
+.downloads a.dl { display: inline-block; margin: 0.3em 0; padding: 0.4em 0.8em;
+  background: #f2f2f2; border-radius: 4px; text-decoration: none; }
+.placeholder-banner { background: #ffe08a; color: #3a2a00; border: 2px solid #b37400;
+  padding: 0.5em 0.8em; margin-bottom: 1em; font-weight: bold; }
+.jspsych-btn { font-size: 18px; padding: 10px 18px; }
+#jspsych-progressbar-container { background: transparent; border-bottom: none; color: #111; }

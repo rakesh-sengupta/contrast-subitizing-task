@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Display preview (for checking, not for participants)</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { margin: 0; padding: 16px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center;
+                font-size: 16px; margin-bottom: 10px; }
+    select, input, button { font-size: 16px; padding: 4px 8px; }
+    canvas { display: block; background: rgb(128,128,128); border: 1px solid #555; }
+    table { border-collapse: collapse; font-size: 15px; margin-top: 10px; }
+    td, th { border: 1px solid #444; padding: 3px 8px; text-align: center; }
+    .note { font-size: 15px; max-width: 760px; }
+  </style>
+  <script src="js/config.js"></script>
+  <script src="js/stimuli.js"></script>
+</head>
+<body>
+  <h2>Display preview</h2>
+  <p class="note">A checking tool: draw one display exactly as the task would,
+  and list each dot's contrast and grey level. Participants never see this page.</p>
+  <div class="controls">
+    <label>Condition
+      <select id="cond">
+        <option value="uniform">uniform</option>
+        <option value="small">small spread</option>
+        <option value="large" selected>large spread</option>
+        <option value="visibility">visibility check</option>
+      </select></label>
+    <label>Dots <select id="n"></select></label>
+    <label>Screen <select id="phase">
+        <option value="dots" selected>dots</option>
+        <option value="fixation">fixation</option>
+        <option value="mask">mask</option>
+      </select></label>
+    <label>Pixels per degree <input id="ppd" type="number" value="37.6" step="0.1" style="width:5em"></label>
+    <label>Seed <input id="seed" type="number" value="1" style="width:6em"></label>
+    <button id="draw">Draw</button>
+  </div>
+  <canvas id="cv" width="420" height="420"></canvas>
+  <table id="tab"></table>
+
+<script>
+(function () {
+  const S = SETTINGS;
+  const nSel = document.getElementById("n");
+  S.N_ITEMS.forEach(n => { const o = document.createElement("option");
+    o.value = n; o.textContent = n; if (n === 5) o.selected = true; nSel.appendChild(o); });
+
+  function draw() {
+    const cond = document.getElementById("cond").value;
+    const n = cond === "visibility" ? 1 : parseInt(nSel.value, 10);
+    const phase = document.getElementById("phase").value;
+    const ppd = parseFloat(document.getElementById("ppd").value);
+    const rng = Stim.mulberry32(parseInt(document.getElementById("seed").value, 10) >>> 0);
+    const contrasts = Stim.contrastsFor(n, cond, S, rng);
+    const pos = Stim.dotPositions(n, rng, S);
+    const mask = Stim.maskDiscs(rng, S);
+
+    const cv = document.getElementById("cv");
+    const size = Math.ceil((S.FIELD_DIAMETER_DEG + 1) * ppd);
+    cv.width = size; cv.height = size;
+    const ctx = cv.getContext("2d"), c0 = size / 2, bg = S.BACKGROUND_GREY;
+    ctx.fillStyle = `rgb(${bg},${bg},${bg})`; ctx.fillRect(0, 0, size, size);
+    const disc = (x, y, r, g) => { ctx.fillStyle = `rgb(${g},${g},${g})`;
+      ctx.beginPath(); ctx.arc(c0 + x * ppd, c0 - y * ppd, r * ppd, 0, 2 * Math.PI); ctx.fill(); };
+    if (phase === "fixation") {
+      const a = Math.max(6, 0.25 * ppd); ctx.strokeStyle = "rgb(20,20,20)";
+      ctx.lineWidth = Math.max(2, 0.05 * ppd); ctx.beginPath();
+      ctx.moveTo(c0 - a, c0); ctx.lineTo(c0 + a, c0); ctx.moveTo(c0, c0 - a); ctx.lineTo(c0, c0 + a);
+      ctx.stroke();
+    } else if (phase === "mask") {
+      mask.forEach(m => disc(m[0], m[1], S.MASK_DISC_RADIUS_DEG, Stim.weberToGrey(m[2], bg)));
+    } else {
+      pos.forEach((p, i) => disc(p[0], p[1], S.DOT_RADIUS_DEG, Stim.weberToGrey(contrasts[i], bg)));
+    }
+    let rows = "<tr><th>Dot</th><th>Weber contrast</th><th>Grey level (R=G=B)</th><th>x (deg)</th><th>y (deg)</th></tr>";
+    contrasts.forEach((c, i) => rows += `<tr><td>${i + 1}</td><td>${c.toFixed(3)}</td>
+      <td>${Stim.weberToGrey(c, bg)}</td><td>${pos[i][0].toFixed(2)}</td><td>${pos[i][1].toFixed(2)}</td></tr>`);
+    const mean = contrasts.reduce((a, b) => a + b, 0) / contrasts.length;
+    rows += `<tr><th>Mean</th><th>${mean.toFixed(3)}</th><th colspan="3">background = ${bg}</th></tr>`;
+    document.getElementById("tab").innerHTML = rows;
+  }
+  document.getElementById("draw").addEventListener("click", draw);
+  ["cond", "n", "phase", "ppd", "seed"].forEach(id =>
+    document.getElementById(id).addEventListener("change", draw));
+  draw();
+})();
+</script>
+</body>
+</html>
